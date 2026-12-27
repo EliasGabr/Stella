@@ -1,0 +1,62 @@
+name: Build Stella
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure environment and install dependencies
+        run: |
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          xcode-select -p
+          swift --version
+          ls -d /Applications/Xcode*.app || true
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install ldid xz
+
+      - name: Install Theos and latest iOS SDK
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          "$THEOS/bin/install-sdk" latest
+          ls -la "$THEOS/sdks"
+
+      - name: Install Shook module
+        run: |
+          git clone https://github.com/ginsudev/Shook.git "$THEOS/mod/shook"
+
+      - name: Build and install Comet framework
+        run: |
+          git clone https://github.com/ginsudev/Comet.git /tmp/Comet
+          cd /tmp/Comet
+          sed -i '' '/THEOS_PLATFORM_SDK_ROOT/d; /export PREFIX/d' Makefile
+          make clean stage FINALPACKAGE=1
+          make clean stage FINALPACKAGE=1 ROOTLESS=1
+          ls -la "$THEOS/lib/Comet.framework" "$THEOS/lib/iphone/rootless/Comet.framework"
+
+      - name: Build Stella (rootful and rootless)
+        run: |
+          rm -rf ./packages ./.theos
+          echo "=== Building rootful package ==="
+          make clean package FINALPACKAGE=1
+          echo "=== Building rootless package ==="
+          make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          ls -lh ./packages
+
+      - name: Upload built .deb packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: stella-debs
+          path: packages/*.deb
+          if-no-files-found: error
