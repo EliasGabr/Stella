@@ -21,16 +21,15 @@ jobs:
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
           xcode-select -p
           swift --version
-          ls -d /Applications/Xcode*.app || true
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install ldid xz
+          ls -d "$(xcode-select -p)"/Platforms/iPhoneOS.platform/Developer/SDKs/*.sdk
+          curl -fsSL https://github.com/ProcursusTeam/ldid/releases/latest/download/ldid_macosx_x86_64 -o /usr/local/bin/ldid
+          chmod +x /usr/local/bin/ldid
+          ldid -h | head -n 2 || true
+          command -v xz || HOMEBREW_NO_AUTO_UPDATE=1 brew install xz
 
-      - name: Install Theos and latest iOS SDK
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install Theos
         run: |
           git clone --recursive https://github.com/theos/theos.git "$THEOS"
-          "$THEOS/bin/install-sdk" latest
-          ls -la "$THEOS/sdks"
 
       - name: Install Shook module
         run: |
@@ -40,7 +39,7 @@ jobs:
         run: |
           git clone https://github.com/ginsudev/Comet.git /tmp/Comet
           cd /tmp/Comet
-          sed -i '' '/THEOS_PLATFORM_SDK_ROOT/d; /export PREFIX/d' Makefile
+          sed -i '' '/THEOS_PLATFORM_SDK_ROOT/d; /export PREFIX/d; s/iphone:clang:16.5:/iphone:clang:latest:/' Makefile
           make clean stage FINALPACKAGE=1
           make clean stage FINALPACKAGE=1 ROOTLESS=1
           ls -la "$THEOS/lib/Comet.framework" "$THEOS/lib/iphone/rootless/Comet.framework"
